@@ -1,10 +1,10 @@
-"""Minimal Capital Call Review MCP Server (CSV-backed, stdio)."""
+"""Minimal Canadian Treasury MCP Server for Front Street Capital (CSV-backed, stdio)."""
 
 from __future__ import annotations
 
 import csv
 import math
-from datetime import date, timedelta
+from datetime import date
 from pathlib import Path
 
 from mcp.server.mcpserver import MCPServer
@@ -12,12 +12,14 @@ from mcp.server.mcpserver import MCPServer
 DATA_DIR = Path(__file__).resolve().parent / "data"
 
 mcp = MCPServer(
-    name="Capital Call Review Demo",
+    name="Treasury MCP Server",
     instructions=(
-        "Read-only MCP server for LP Capital Call review. "
-        "Always call get_fund_commitment, get_fund_terms, and check_liquidity "
-        "to verify a capital call notice. Never invent numbers, and always state "
-        "that human review is required and no payment is executed."
+        "Read-only Canadian Treasury MCP server for Front Street Capital (Canada). "
+        "All balances, obligations, and liquidity checks are denominated in CAD. "
+        "Use get_cash_positions, list_scheduled_obligations, and check_liquidity "
+        "to verify CAD cash availability and funding options for capital calls. "
+        "Never invent numbers, and always state that human review is required "
+        "and no payment is executed."
     ),
 )
 
@@ -36,147 +38,113 @@ def validate_positive_amount(call_amount: float) -> None:
         raise ValueError("call_amount must be a finite number > 0.")
 
 
-def find_fund(fund_id: str) -> dict[str, str]:
-    needle = fund_id.strip().lower()
-    if not needle:
-        raise ValueError("fund_id cannot be empty.")
-
-    funds = load_csv("funds.csv")
-
-    # 1. Exact match on fund_id
-    for row in funds:
-        if needle == row["fund_id"].lower():
-            return row
-
-    # 2. Exact match on fund_name
-    for row in funds:
-        if needle == row["fund_name"].lower():
-            return row
-
-    # 3. Unique substring match on fund_name (never silently pick the first of multiple)
-    matches = [row for row in funds if needle in row["fund_name"].lower()]
-    if len(matches) == 1:
-        return matches[0]
-    if len(matches) > 1:
-        matched = ", ".join(f"{r['fund_id']} ({r['fund_name']})" for r in matches)
-        raise ValueError(
-            f"Ambiguous fund '{fund_id}'. Matches multiple funds: {matched}. Please specify exact fund_id."
-        )
-
-    available = ", ".join(f"{r['fund_id']} ({r['fund_name']})" for r in funds)
-    raise ValueError(f"Unknown fund '{fund_id}'. Available: {available}")
-
-
-def count_business_days(start: date, end: date) -> int:
-    """Count Mon-Fri weekdays strictly after start up to and including end (no holiday calendar in prototype)."""
-    if end < start:
-        raise ValueError("due_date cannot be earlier than notice_date.")
-    days, cursor = 0, start
-    while cursor < end:
-        cursor += timedelta(days=1)
-        if cursor.weekday() < 5:  # Mon-Fri
-            days += 1
-    return days
+def parse_iso_date(value: str, field_name: str) -> date:
+    cleaned = value.strip()
+    if not cleaned:
+        raise ValueError(f"{field_name} cannot be empty. Expected YYYY-MM-DD.")
+    try:
+        return date.fromisoformat(cleaned)
+    except ValueError as exc:
+        raise ValueError(f"Invalid {field_name} '{value}'. Expected YYYY-MM-DD.") from exc
 
 
 # ---------------------------------------------------------------------------
-# MCP Tools
+# MCP Tools (3 pure-Treasury, read-only tools — Canada / CAD)
 # ---------------------------------------------------------------------------
 
 @mcp.tool()
-def list_funds() -> list[dict]:
-    """List all funds from data/funds.csv with unfunded commitment."""
-    result = []
-    for row in load_csv("funds.csv"):
-        total = float(row["total_commitment"])
-        funded = float(row["funded_amount"])
-        result.append({
-            "fund_id": row["fund_id"],
-            "fund_name": row["fund_name"],
-            "total_commitment": total,
-            "funded_amount": funded,
-            "unfunded_commitment": total - funded,
-            "required_notice_days": int(row["required_notice_days"]),
-            "clause_ref": row["clause_ref"],
-        })
-    return result
+def get_cash_positions() -> dict:
+    """Return current Canadian Treasury cash balances (CAD) across operating accounts, money market reserves, and credit lines."""
+    rows = load_csv("positions.csv")
+    positions = [
+        {
+            "account_id": r["account_id"],
+            "account_name": r["account_name"],
+            "account_type": r["account_type"],
+            "currency": r["currency"],
+            "balance": float(r["balance"]),
+            "liquidity_tier": r["liquidity_tier"],
+            "as_of_date": r["as_of_date"],
+        }
+        for r in rows
+    ]
 
-
-@mcp.tool()
-def get_fund_commitment(fund_id: str, call_amount: float) -> dict:
-    """Check whether unfunded commitment covers the requested capital call."""
-    validate_positive_amount(call_amount)
-
-    fund = find_fund(fund_id)
-    total = float(fund["total_commitment"])
-    funded = float(fund["funded_amount"])
-    unfunded = total - funded
-    passed = call_amount <= unfunded
+    operating = sum(p["balance"] for p in positions if p["account_type"] == "operating_cash")
+    mmf = sum(p["balance"] for p in positions if p["account_type"] == "money_market")
+    credit = sum(p["balance"] for p in positions if p["account_type"] == "credit_line")
 
     return {
-        "status": "PASS" if passed else "FAIL",
-        "fund_id": fund["fund_id"],
-        "fund_name": fund["fund_name"],
-        "total_commitment": total,
-        "funded_amount": funded,
-        "unfunded_commitment": unfunded,
-        "call_amount": call_amount,
-        "remaining_after_call": unfunded - call_amount,
+        "region": "Canada",
+        "currency": "CAD",
+        "positions": positions,
+        "summary": {
+            "immediate_operating_cash": operating,
+            "reserve_money_market": mmf,
+            "available_credit_line": credit,
+            "total_accessible_liquidity": operating + mmf + credit,
+        },
+        "human_review_required": True,
+        "payment_executed": False,
     }
 
 
 @mcp.tool()
-def get_fund_terms(fund_id: str, notice_date: str, due_date: str) -> dict:
-    """Check whether business days between notice_date and due_date satisfy LPA terms."""
-    fund = find_fund(fund_id)
-    actual_days = count_business_days(
-        date.fromisoformat(notice_date),
-        date.fromisoformat(due_date),
-    )
-    required_days = int(fund["required_notice_days"])
-    passed = actual_days >= required_days
+def list_scheduled_obligations(through_date: str | None = None) -> dict:
+    """List scheduled Canadian Treasury payment obligations (CAD), optionally filtered to items due on or before through_date (YYYY-MM-DD)."""
+    cutoff = parse_iso_date(through_date, "through_date") if through_date is not None else None
+    rows = load_csv("obligations.csv")
+
+    obligations = []
+    for r in rows:
+        item_due = date.fromisoformat(r["due_date"])
+        if cutoff is None or item_due <= cutoff:
+            obligations.append({
+                "item_id": r["item_id"],
+                "description": r["description"],
+                "currency": r["currency"],
+                "due_date": r["due_date"],
+                "amount": float(r["amount"]),
+                "category": r["category"],
+            })
+
+    obligations.sort(key=lambda o: o["due_date"])
+    total = sum(o["amount"] for o in obligations)
 
     return {
-        "status": "PASS" if passed else "FAIL",
-        "fund_id": fund["fund_id"],
-        "fund_name": fund["fund_name"],
-        "notice_date": notice_date,
-        "due_date": due_date,
-        "actual_business_days": actual_days,
-        "required_notice_days": required_days,
-        "clause_ref": fund["clause_ref"],
-        "clause_summary": fund["clause_summary"],
+        "region": "Canada",
+        "through_date": cutoff.isoformat() if cutoff is not None else None,
+        "currency": "CAD",
+        "count": len(obligations),
+        "obligations_total": total,
+        "obligations": obligations,
     }
 
 
 @mcp.tool()
 def check_liquidity(call_amount: float, due_date: str) -> dict:
-    """Check net available cash against obligations due on or before due_date."""
+    """Check net available CAD operating cash against scheduled Canadian Treasury obligations due on or before due_date (YYYY-MM-DD)."""
     validate_positive_amount(call_amount)
+    target_due = parse_iso_date(due_date, "due_date")
 
-    target_due = date.fromisoformat(due_date)
-    rows = load_csv("cash.csv")
+    positions = load_csv("positions.csv")
+    gross_operating_cash = sum(
+        float(r["balance"]) for r in positions if r["account_type"] == "operating_cash"
+    )
 
-    gross_cash = sum(float(r["amount"]) for r in rows if r["type"] == "balance")
-    obligations = [
-        {
-            "item_id": r["item_id"],
-            "description": r["description"],
-            "due_date": r["due_date"],
-            "amount": float(r["amount"]),
-        }
-        for r in rows
-        if r["type"] == "obligation" and date.fromisoformat(r["due_date"]) <= target_due
-    ]
-    obligations_total = sum(o["amount"] for o in obligations)
-    net_available = gross_cash - obligations_total
+    obligations_result = list_scheduled_obligations(target_due.isoformat())
+    obligations_due = obligations_result["obligations"]
+    obligations_total = obligations_result["obligations_total"]
+
+    net_available = gross_operating_cash - obligations_total
     shortfall = max(0.0, call_amount - net_available)
 
     return {
         "status": "PASS" if shortfall == 0 else "FAIL",
-        "due_date": due_date,
-        "gross_cash": gross_cash,
-        "obligations_due": obligations,
+        "region": "Canada",
+        "currency": "CAD",
+        "due_date": target_due.isoformat(),
+        "gross_operating_cash": gross_operating_cash,
+        "obligations_due": obligations_due,
         "obligations_total": obligations_total,
         "net_available_cash": net_available,
         "call_amount": call_amount,

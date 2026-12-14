@@ -1,5 +1,0 @@
-item_id,type,description,due_date,amount
-ACCT-USD-01,balance,LP Treasury Operating Account (USD),2026-12-08,2200000
-OBL-2026-001,obligation,Q4 Management Fee Settlement (Legacy Fund II),2026-12-12,450000
-OBL-2026-002,obligation,Custodian & Audit Fee Payable,2026-12-15,250000
-OBL-2026-003,obligation,Year-End FX Hedge Roll Collateral,2026-12-29,300000

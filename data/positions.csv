@@ -1,0 +1,4 @@
+account_id,account_name,account_type,currency,balance,liquidity_tier,as_of_date
+ACCT_CAD_01,CAD Operating Account,operating_cash,CAD,2200000,immediate,2026-12-08
+MMF_CAD_01,CAD Money Market Fund (MMF),money_market,CAD,3000000,reserve,2026-12-08
+REV_CAD_01,CAD Revolver Credit Line,credit_line,CAD,5000000,credit_facility,2026-12-08

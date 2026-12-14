@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "chong-mcp-demo"
 version = "0.1.0"
-description = "Minimal CSV-backed MCP Server Demo for Institutional LP Capital Call Review"
+description = "Minimal CSV-backed Canadian Treasury MCP Server Demo (CAD) for Front Street Capital"
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [

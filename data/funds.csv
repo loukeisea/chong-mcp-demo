@@ -1,4 +1,0 @@
-fund_id,fund_name,total_commitment,funded_amount,required_notice_days,clause_ref,clause_summary
-PE-IV,Demo PE Fund IV,10000000,6000000,10,LPA Section 4.2(a),"General Partner must deliver written Capital Call Notice at least 10 Business Days prior to the Funding Date."
-GROWTH-V,Demo Growth Fund V,5000000,4200000,15,LPA Section 5.1(b),"General Partner must provide at least 15 Business Days written notice prior to the due date."
-DEFENSE-II,Demo Defense Fund II,8000000,3000000,10,LPA Section 3.4(a),"Minimum 10 Business Days prior written notice required before capital drawdown."

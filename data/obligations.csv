@@ -1,0 +1,4 @@
+item_id,description,currency,due_date,amount,category
+OBL_2026_001,Q4 Management Fee Settlement (Canada Growth Fund II),CAD,2026-12-12,450000,management_fee
+OBL_2026_002,Canadian Custodian & Audit Fee Payable,CAD,2026-12-15,250000,operating_expense
+OBL_2026_003,Year-End CAD FX Hedge Roll Collateral,CAD,2026-12-29,300000,treasury_collateral
